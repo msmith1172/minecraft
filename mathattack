@@ -1,0 +1,152 @@
+# Feehan Minecraft Math Script (c)2025 MRS
+# 1.0 - Future Iterations Guaranteed
+# For Feehan Servers: if they're going to play around, they might as well learn something. 
+# In the future, I might be able to adjust this to different classes?
+# ----------------------------------------------------------
+# CONFIGURATION & VARIABLES
+# ----------------------------------------------------------
+
+#I want to set up my initial configuration items here to load them in early to increase skript performance
+
+
+# Define a function to spawn Mr. Smith so we can call it from Chat or Timeout. I need to watch the sysEvent logs
+# I think I might need to call it from timeout because of potential player settings?
+function spawnMrSmith(p: player):
+    message "&c&lWRONG! &4Mr. Smith has arrived to collect his payment." to {_p}
+    play sound "entity.wither.spawn" to {_p}
+    
+    # Spawn the mob
+    spawn zombie at location of {_p}
+    set {spawn_timer} to 300
+    set {_smith} to last spawned entity
+    
+    # Configure Mr. Smith (Requires Skript + SkBee for best NBT handling)
+    #Need to remember to load both plugins into default loadout
+    set display name of {_smith} to "&4&lMr. Smith"
+    set max health of {_smith} to 50
+    heal {_smith}
+    
+    # Make him a baby (Faster, harder to hit)
+    set baby state of {_smith} to true
+    
+    # Equipment
+    # My goal here is twofold; first, because I want it to present a challenge to the students
+    # Second, I'm interested to find out if they'll game the system to spawn and kill a Mr. Smith for the weapons
+    # and simulate a little bit of a game theory lesson here.
+    equip {_smith} with netherite sword
+    equip {_smith} with netherite helmet
+    
+    # Aggression
+    # Ideally, I want this bot to be pretty aggressive. Based on the 1% chance, I might need to tailor this because the map might get spammed
+    # Maybe I should be despawning after the player is killed?
+    set target of {_smith} to {_p}
+    #or should I set an empty target and let the mob ai target appropriately?
+    
+    
+#Declare random math teachers - include in version 1.1
+# for.loop{}
+     #teacher.name
+       # is 
+          #Harris
+          #Smith
+          #Peixoto
+          #Speidel
+          #Danz
+          
+
+# ----------------------------------------------------------
+# EVENT: MINING RESOURCES
+# ----------------------------------------------------------
+
+on break:
+    # Check if the block is an ore or a log (wood)
+    block is any ore or any log
+    
+    # 1% Chance Check
+    # 1% might be a little too high; presume 100+ of clicks per minute? --- maybe .1%?
+    if chance of 1%:
+        
+        # Check if player is already in a quiz to prevent overlap
+        if {mathquiz::%player%::active} is set:
+            stop
+            
+        # 1. Generate Variables
+        set {mathquiz::%player%::active} to true
+        set {_a} to random integer between 2 and 12
+        set {_b} to random integer between 2 and 12
+        set {_op} to random integer between 1 and 3
+        #can adjust these based on the difficulty intent? starting easy since this is just proof of concept
+        
+        # 2. Calculate Logic
+        #let's say _op is 1 for ad, 2 for subtract, 3 for multiply. This is so i can call operators numerically using a rand.int
+        if {_op} is 1:
+            set {_ans} to {_a} + {_b}
+            set {_disp} to "%{_a}% + %{_b}%"
+        else if {_op} is 2:
+            # Prevent negative numbers for simplicity
+            # I think handling the negatives might be too complex to maximize script efficiency
+            if {_a} < {_b}:
+                set {_temp} to {_a}
+                set {_a} to {_b}
+                set {_b} to {_temp}
+            set {_ans} to {_a} - {_b}
+            set {_disp} to "%{_a}% - %{_b}%"
+	 #since i have an if loop open, i should close with an else, versus calling op3
+        else:
+            set {_ans} to {_a} * {_b}
+            set {_disp} to "%{_a}% * %{_b}%"
+            
+        # Store the correct answer for the chat event
+        set {mathquiz::%player%::answer} to {_ans}
+        
+        # 3. Notify Player
+        send title "&6&lMATH ATTACK!" with subtitle "&eSolve: &f%{_disp}%" to player for 5 seconds
+        message "&6[Math] &eQuick! You have 10 seconds. What is &f%{_disp}%&e?" to player
+        
+        # 4. Timeout Logic (Wait 10 seconds)
+        wait 10 seconds
+        
+        # If the variable is still active, they ran out of time
+        if {mathquiz::%player%::active} is true:
+            delete {mathquiz::%player%::active}
+            delete {mathquiz::%player%::answer}
+            message "&cTime's up!" to player
+            spawnMrSmith(player)
+            
+        # apply cooldown to user - apply in version 1.1
+        #do a while loop, i think? maybe create a debuff?
+        	#while player=.math
+
+# ----------------------------------------------------------
+# EVENT: CHAT LISTENER
+# ----------------------------------------------------------
+
+on chat:
+    # Only check if the player is currently in a quiz; i'm a little worried about overlapping sysEvents
+    # high chance of having to debug this later in java v bedrock
+    if {mathquiz::%player%::active} is true:
+        cancel event # Stop the numbers from spamming global chat - this could get obnoxious fast; maybe I should just set a timeout?
+        #the right answer is probably like, a 1-in-30 second max event.timer
+        
+        # Check if message matches answer
+        if message is "%{mathquiz::%player%::answer}%":
+            # CORRECT
+            play sound "entity.experience_orb.pickup" to player
+            send title "&a&lCORRECT!" with subtitle "&fResource secured." to player for 2 seconds
+            
+            # Give Reward (Cooked Beef) - per student request. Initial thought was double ore but it seems like Food is more valuable. 
+            #Alternative would be granting rich nodes or upgrading the yield?
+            give 3 cooked beef to player
+            
+            # Clear variables so the timeout doesn't trigger punishment
+            # I'm somewhat worried that there might be time of check issues here with such a small window
+            delete {mathquiz::%player%::active}
+            delete {mathquiz::%player%::answer}
+            
+        else:
+            # INCORRECT
+            # Simple script. Makes more sense to declare the script elsewhere and call it here; need to test runtime efficiency
+            delete {mathquiz::%player%::active}
+            delete {mathquiz::%player%::answer}
+            #I wonder if I should set another timer here, to that the player doesn't hit multiple in a few seconds and become un-fun
+            spawnMrSmith(player)
